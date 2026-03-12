@@ -17,6 +17,7 @@ Output bilingual (Chinese + English) explanations while doing normal agent tasks
   - inline code (`...`)
   - commands/CLI output, file paths, logs, config snippets, regex
 - Preserve existing English technical terms and acronyms (e.g., "API", "SQLite", "HTTP"). Do not forcibly convert them into Chinese even at low levels; optionally add a short Chinese gloss for comprehension.
+- Run `earn_xp.py` **at most once per user-visible assistant response** to avoid double-counting XP. Do not "dry-run" or repeat settlement on the same response body. If you need to test scripts, use `--db /tmp/...` (or another throwaway path) instead of the real user DB.
 
 ## Workflow (Per Conversation)
 
