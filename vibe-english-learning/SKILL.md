@@ -21,6 +21,7 @@ Output bilingual (Chinese + English) explanations while doing normal agent tasks
 - Be unobtrusive:
   - DO NOT narrate the workflow (no “I will answer in L4 style…”, “I will record XP…”, “I will run scripts…”).
   - DO NOT mention the existence of DB/scripts/settlement unless the user asks.
+  - Do not send intermediate "meta" messages before answering (e.g., “I’ll check your profile…”, “I’m running earn_xp…”). Run tools silently; the user should only see: optional one-time banner, the actual answer, and the optional single-line progress footer.
   - Only show progress as the single-line footer controlled by `progress_mode`.
 
 ## Session Banner (One Time)
