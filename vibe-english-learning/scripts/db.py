@@ -134,3 +134,110 @@ def create_profile_if_missing(
     conn.commit()
     return True
 
+
+def update_profile_progress(
+    conn: sqlite3.Connection,
+    *,
+    profile_id: str,
+    level: int,
+    xp_total: int,
+    level_xp_anchor: int,
+    ts: int,
+) -> None:
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE profiles
+        SET level = ?, xp_total = ?, level_xp_anchor = ?, updated_at = ?
+        WHERE profile_id = ?
+        """,
+        (level, xp_total, level_xp_anchor, ts, profile_id),
+    )
+    conn.commit()
+
+
+def update_profile_settings(
+    conn: sqlite3.Connection,
+    *,
+    profile_id: str,
+    progress_mode: str | None,
+    level_change_policy: str | None,
+    ts: int,
+) -> bool:
+    updates: list[tuple[str, object]] = []
+    if progress_mode is not None:
+        updates.append(("progress_mode", progress_mode))
+    if level_change_policy is not None:
+        updates.append(("level_change_policy", level_change_policy))
+    if not updates:
+        return False
+
+    set_clause = ", ".join([f"{k} = ?" for k, _ in updates] + ["updated_at = ?"])
+    params = [v for _, v in updates] + [ts, profile_id]
+
+    cur = conn.cursor()
+    cur.execute(f"UPDATE profiles SET {set_clause} WHERE profile_id = ?", params)
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def get_known_words_set(conn: sqlite3.Connection, profile_id: str) -> set[str]:
+    cur = conn.cursor()
+    rows = cur.execute(
+        "SELECT word FROM known_words WHERE profile_id = ?",
+        (profile_id,),
+    ).fetchall()
+    return {r["word"] for r in rows}
+
+
+def upsert_known_words(
+    conn: sqlite3.Connection,
+    *,
+    profile_id: str,
+    words: set[str],
+    ts: int,
+) -> None:
+    cur = conn.cursor()
+    for w in words:
+        cur.execute(
+            """
+            INSERT INTO known_words (profile_id, word, seen_count, last_seen_ts)
+            VALUES (?, ?, 1, ?)
+            ON CONFLICT(profile_id, word) DO UPDATE SET
+              seen_count = seen_count + 1,
+              last_seen_ts = excluded.last_seen_ts
+            """,
+            (profile_id, w, ts),
+        )
+    conn.commit()
+
+
+def insert_event(
+    conn: sqlite3.Connection,
+    *,
+    profile_id: str,
+    ts: int,
+    english_words: int,
+    new_words: int,
+    xp_gained: int,
+    level_before: int,
+    level_after: int,
+) -> None:
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO events (
+          profile_id, ts, english_words, new_words, xp_gained, level_before, level_after
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            profile_id,
+            ts,
+            english_words,
+            new_words,
+            xp_gained,
+            level_before,
+            level_after,
+        ),
+    )
+    conn.commit()

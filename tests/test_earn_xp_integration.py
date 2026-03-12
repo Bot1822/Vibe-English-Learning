@@ -66,6 +66,75 @@ class TestInitProfile(unittest.TestCase):
             self.assertTrue(out["created"])
 
 
+class TestEarnXp(unittest.TestCase):
+    def test_counts_words_excluding_code_blocks_and_tracks_new_words(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = str(Path(td) / "progress.sqlite")
+            _run(["python3", str(INIT_PROFILE), "--db", db_path, "--level", "1", "--ts", "1"])
+
+            body = "\n".join(
+                [
+                    "Hello",
+                    "```python",
+                    "print('Hello world')",
+                    "```",
+                    "world",
+                ]
+            )
+            out1 = _run(["python3", str(EARN_XP), "--db", db_path, "--ts", "2"], stdin=body)
+            self.assertEqual(out1["english_words"], 2)
+            self.assertEqual(out1["unique_english_words"], 2)
+            self.assertEqual(out1["new_words"], 2)
+            self.assertEqual(out1["level_before"], 1)
+            self.assertEqual(out1["level_after"], 1)
+
+            out2 = _run(["python3", str(EARN_XP), "--db", db_path, "--ts", "3"], stdin=body)
+            self.assertEqual(out2["english_words"], 2)
+            self.assertEqual(out2["unique_english_words"], 2)
+            self.assertEqual(out2["new_words"], 0)  # now known_words prevents bonus
+
+    def test_stopwords_and_acronyms_not_eligible_for_new_word_bonus(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = str(Path(td) / "progress.sqlite")
+            _run(["python3", str(INIT_PROFILE), "--db", db_path, "--level", "1", "--ts", "1"])
+
+            out = _run(["python3", str(EARN_XP), "--db", db_path, "--ts", "2"], stdin="the and or API SQL")
+            self.assertEqual(out["english_words"], 5)
+            self.assertEqual(out["new_words"], 0)
+
+    def test_urls_do_not_contribute_tokens(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = str(Path(td) / "progress.sqlite")
+            _run(["python3", str(INIT_PROFILE), "--db", db_path, "--level", "1", "--ts", "1"])
+
+            out = _run(
+                ["python3", str(EARN_XP), "--db", db_path, "--ts", "2"],
+                stdin="see https://example.com/path?q=1 now",
+            )
+            self.assertEqual(out["english_words"], 2)
+            self.assertEqual(out["unique_english_words"], 2)
+
+    def test_level_up_at_threshold(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "progress.sqlite"
+            _run(["python3", str(INIT_PROFILE), "--db", str(db_path), "--level", "1", "--ts", "1"])
+
+            # Fast-forward close to the L1->L2 threshold (1000 XP).
+            import sqlite3
+
+            conn = sqlite3.connect(str(db_path))
+            try:
+                conn.execute("UPDATE profiles SET xp_total = 999, level = 1, level_xp_anchor = 0 WHERE profile_id = 'default'")
+                conn.commit()
+            finally:
+                conn.close()
+
+            out = _run(["python3", str(EARN_XP), "--db", str(db_path), "--ts", "2"], stdin="hello")
+            self.assertTrue(out["leveled_up"])
+            self.assertEqual(out["level_before"], 1)
+            self.assertEqual(out["level_after"], 2)
+            self.assertEqual(out["level_xp_anchor"], 1000)
+
+
 if __name__ == "__main__":
     unittest.main()
-
