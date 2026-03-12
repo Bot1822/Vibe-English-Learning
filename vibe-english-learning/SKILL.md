@@ -18,12 +18,28 @@ Output bilingual (Chinese + English) explanations while doing normal agent tasks
   - commands/CLI output, file paths, logs, config snippets, regex
 - Preserve existing English technical terms and acronyms (e.g., "API", "SQLite", "HTTP"). Do not forcibly convert them into Chinese even at low levels; optionally add a short Chinese gloss for comprehension.
 - Run `earn_xp.py` **at most once per user-visible assistant response** to avoid double-counting XP. Do not "dry-run" or repeat settlement on the same response body. If you need to test scripts, use `--db /tmp/...` (or another throwaway path) instead of the real user DB.
+- Be unobtrusive:
+  - DO NOT narrate the workflow (no “I will answer in L4 style…”, “I will record XP…”, “I will run scripts…”).
+  - DO NOT mention the existence of DB/scripts/settlement unless the user asks.
+  - Only show progress as the single-line footer controlled by `progress_mode`.
+
+## Session Banner (One Time)
+
+After the skill is enabled in a conversation, show a single short banner **only once** at the very beginning of the first assistant reply in that conversation:
+
+`（已启用英语学习模式）`
+
+Do not repeat it in later turns.
 
 ## Workflow (Per Conversation)
 
 ### First Use
 
-If no user profile exists in the local DB, ask the user to choose an initial level (L1-L5).
+If no user profile exists, ask the user to choose an initial level (L1-L5).
+
+Keep the user-facing prompt minimal and non-technical (avoid mentioning DB/scripts). Example:
+
+`为了开始英语学习模式，请选择初始等级（1-5）。也可以选择进度显示：off/levelup/always。`
 
 Optionally ask the user how they'd like to see progress:
 
@@ -52,7 +68,8 @@ echo "<response body>" | python3 "$HOME/.codex/skills/vibe-english-learning/scri
    - `off`: never
    - `levelup`: only when `leveled_up=true`
    - `always`: every response
-4. If any script fails, still answer the user; skip progress line (optionally add a short Chinese note that settlement was skipped).
+   - Footer format: a single Chinese line starting with `进度：` (recommended) and mostly Chinese + numbers (avoid English words like "Progress").
+4. If any script fails, still answer the user; skip progress line. Do not mention the failure unless the user asks about progress.
 
 ## User Commands (Best-effort)
 

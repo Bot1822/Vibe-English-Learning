@@ -35,6 +35,14 @@ This skill is designed to be developed in a local folder and symlinked into `~/.
 
 User explicitly activates the skill from the skill list. Once active, the agent follows this workflow for each response.
 
+### Unobtrusive UX (No Meta Narration)
+
+The skill should feel "invisible" during normal work:
+
+- Show a single short "enabled" banner only once at the start of the conversation (example: `（已启用英语学习模式）`).
+- Do not narrate the workflow (no "I will answer in L4 style…", "I will record XP…", "I will run scripts…").
+- Do not mention DB/scripts/settlement unless the user asks; only show the configured single-line progress footer.
+
 ### Output Scope (What Gets Mixed)
 
 Only natural-language explanatory text gets mixed Chinese + English. The following MUST be preserved exactly as-is and MUST NOT be translated or modified:
