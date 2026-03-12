@@ -106,6 +106,18 @@ User can say "把等级设为 L3" (or "level 3"). This is used for temporary dif
 - `keep_xp`: change output level only, XP remains unchanged
 - `reset_xp`: set XP to the starting XP for the chosen level (effectively moving progress to that level's baseline)
 
+### User Commands (v1)
+
+The skill should recognize (best-effort) these user intents and invoke scripts accordingly:
+
+- Show status: "status" / "进度" / "显示学习状态"
+  - Run `scripts/status.py` and render a short summary in the current mixed-language style (but keep the JSON hidden).
+- Set level: "把等级设为 L3" / "level 3" / "set level 3"
+  - If `level_change_policy=ask` and user didn't specify `keep_xp` vs `reset_xp`, ask one follow-up question and then run
+    `scripts/set_level.py --policy ...`.
+- Set progress mode: "进度显示 off|levelup|always" / "progress off|levelup|always"
+  - Persist to profile via `scripts/set_config.py` (or `scripts/set_level.py` if combined for v1 simplicity).
+
 ## Persistence (SQLite)
 
 ### Database Location
@@ -132,7 +144,8 @@ Tables:
 1. `profiles`
    - `profile_id TEXT PRIMARY KEY`
    - `level INTEGER NOT NULL` (1..5)
-   - `xp INTEGER NOT NULL`
+   - `xp_total INTEGER NOT NULL`
+   - `level_xp_anchor INTEGER NOT NULL` (see "Level-up Behavior" for meaning)
    - `progress_mode TEXT NOT NULL` (`off|levelup|always`)
    - `level_change_policy TEXT NOT NULL` (`ask|keep_xp|reset_xp`)
    - `created_at INTEGER NOT NULL` (unix seconds)
@@ -171,6 +184,23 @@ Before counting:
 Important: To keep counting reliable, the assistant MUST wrap commands, paths, logs, and machine output as code
 (`...` or ```...```), so they are excluded by the "remove code" rules above.
 
+### Code Fence Stripping (v1)
+
+`earn_xp.py` MUST strip fenced code blocks using a simple line-based state machine (not a single regex), so multiple
+code blocks are handled correctly.
+
+Rules:
+
+- Fence opener is a line that starts with optional whitespace, then either ``` or ~~~.
+- Once a fence opener is seen, ignore all subsequent lines until a matching fence closer is seen (same marker type).
+- Nested fences are not supported; treat content as opaque until the first matching closer.
+
+### Inline Code Stripping (v1)
+
+After fenced blocks are removed, strip inline code spans using this exact regex replacement (replace with empty string):
+
+- `` `[^`]*` ``
+
 ### URL Removal (v1)
 
 Before extracting English words, remove URLs using these exact regex replacements (replace with empty string):
@@ -200,6 +230,23 @@ Note: These exclusions apply to the **new-word bonus**, not necessarily to `engl
 **Stopwords list (v1, exact):**
 `a, an, the, and, or, but, so, if, then, than, that, this, these, those, to, of, in, on, at, for, from, by, with, without, as, is, are, was, were, be, been, being, do, does, did, doing, have, has, had, having, will, would, can, could, should, may, might, must, not, no, yes, i, you, he, she, it, we, they, me, him, her, us, them, my, your, his, our, their`
 
+### `known_words` Storage and Update Semantics (v1)
+
+`known_words` is used only for determining whether a word is "new" for bonus purposes. Therefore:
+
+- Store only **eligible** words (words that are not stopwords, length >= 3, and not acronym tokens matching
+  `^[A-Z]{2,6}$` in their original form).
+- Normalize stored words to lowercase.
+
+Update rule per assistant response:
+
+- Compute `eligible_words_in_response` as a **set** (distinct words, not per occurrence).
+- For each word in the set:
+  - If missing in `known_words`: insert with `seen_count = 1` and `last_seen_ts = ts`.
+  - If present: update with `seen_count = seen_count + 1` and `last_seen_ts = ts`.
+
+`new_words` for XP bonus equals the count of eligible words that were missing before this response.
+
 ### XP Formula (v1, tunable constants)
 
 Per response:
@@ -216,18 +263,65 @@ Default constants (initial; can be tuned):
 
 ### Level Thresholds (v1)
 
-Total XP thresholds:
+Canonical total XP thresholds (the default track):
 
 - L1 -> L2: 1000
 - L2 -> L3: 3000
 - L3 -> L4: 7000
 - L4 -> L5: 14000
 
+Starting XP for each level (used by `reset_xp` and first-time initialization if user starts above L1):
+
+- L1 start: 0
+- L2 start: 1000
+- L3 start: 3000
+- L4 start: 7000
+- L5 start: 14000
+
 ### Level-up Behavior
 
-- XP is added after generating the response content.
-- If XP crosses a threshold, the profile `level` is updated immediately.
+To support manual level changes (especially lowering difficulty) without immediately "snapping back" due to already-high
+`xp_total`, leveling uses a per-profile anchor.
+
+State:
+
+- `xp_total`: total accumulated XP (monotonic increasing unless user explicitly uses `reset_xp`)
+- `level_xp_anchor`: the `xp_total` value at which the current level's progress started
+
+The per-level XP requirements are the differences between canonical thresholds:
+
+- L1 -> L2: 1000 XP
+- L2 -> L3: 2000 XP
+- L3 -> L4: 4000 XP
+- L4 -> L5: 7000 XP
+
+Computed values:
+
+- `next_level_xp = level_xp_anchor + xp_required_for_next_level(level)`
+- `xp_to_next_level = max(0, next_level_xp - xp_total)`
+
+Auto-level-up algorithm (run after adding `xp_gained`):
+
+- If `level_xp_anchor > xp_total`, set `level_xp_anchor = xp_total` (data consistency guard).
+- While `level < 5` and `xp_total >= next_level_xp`:
+  - `level_xp_anchor += xp_required_for_next_level(level)` (using the *current* level before increment)
+  - `level += 1`
+
+Output rule:
+
+- If a level-up happens due to XP, the profile `level` is updated immediately in the DB.
 - The new level's output rubric becomes effective from the NEXT assistant response (not mid-response).
+
+Manual level changes:
+
+- `set_level --policy keep_xp`:
+  - Set `level` to the requested level.
+  - Keep `xp_total` unchanged.
+  - Set `level_xp_anchor = xp_total` so progress to the next level starts "from now" (prevents instant snap-back).
+- `set_level --policy reset_xp`:
+  - Set `level` to the requested level.
+  - Set `xp_total = start_xp_for_level(level)` (table above).
+  - Set `level_xp_anchor = xp_total`.
 
 ## Implementation Architecture (Skill Folder)
 
@@ -248,6 +342,7 @@ vibe-english-learning/
     earn_xp.py
     status.py
     set_level.py
+    set_config.py
 ```
 
 ### Scripts Responsibilities
@@ -257,6 +352,7 @@ vibe-english-learning/
 - `scripts/earn_xp.py`: read stdin text, compute english_words/new_words/xp_gained, update DB, emit JSON summary
 - `scripts/status.py`: print current level/xp/progress to next level
 - `scripts/set_level.py`: set level with `keep_xp/reset_xp/ask` behavior
+- `scripts/set_config.py`: update `progress_mode` and `level_change_policy` (and possibly other settings later)
 
 ### Script Integration Contract (Agent <-> Scripts)
 
@@ -275,9 +371,19 @@ conversation; scripts accept explicit CLI arguments and exit.
 
 **Output format (v1):**
 
-- Scripts that are used by the agent workflow (`init_profile.py`, `earn_xp.py`, `status.py`, `set_level.py`) MUST output
-  JSON on stdout on success.
+- Scripts that are used by the agent workflow (`init_profile.py`, `earn_xp.py`, `status.py`, `set_level.py`,
+  `set_config.py`) MUST output JSON on stdout on success.
 - The JSON output is the integration boundary; do not rely on parsing human text.
+
+### Agent-side Failure Policy (v1)
+
+The skill MUST prioritize answering the user's question even if local persistence fails.
+
+- If `init_profile.py` fails: the agent should explain (in Chinese) that progress tracking is unavailable until the local
+  DB issue is fixed, and proceed without XP tracking.
+- If `earn_xp.py` fails: the agent should still send the response content, but MUST NOT append a progress line. If the
+  user's `progress_mode` is not `off`, the agent MAY append a single short Chinese note such as:
+  - `进度：本次结算失败（本地脚本错误），已跳过。`
 
 **`scripts/init_profile.py` contract (v1):**
 
@@ -286,18 +392,22 @@ conversation; scripts accept explicit CLI arguments and exit.
 - Optional flags:
   - `--progress-mode off|levelup|always` (default: `levelup`)
   - `--level-change-policy ask|keep_xp|reset_xp` (default: `ask`)
+  - `--ts <unix_seconds>` (optional): override timestamps for deterministic testing
 - Behavior:
   - Create DB + schema if missing.
   - Create profile if missing; if profile already exists, do not modify it (idempotent).
+  - On creation, set `xp_total = start_xp_for_level(level)` and `level_xp_anchor = xp_total`.
 - Output JSON MUST include:
   - `created` (bool)
-  - `profile` object with `profile_id`, `level`, `xp`, `progress_mode`, `level_change_policy`
+  - `profile` object with `profile_id`, `level`, `xp_total`, `level_xp_anchor`, `progress_mode`, `level_change_policy`
 
 **`scripts/earn_xp.py` I/O contract (v1):**
 
 - Input: read the assistant response body from stdin (UTF-8). This is the text *before* any optional appended progress
   line.
 - Output: print a single JSON object to stdout on success.
+  - Optional flags:
+    - `--ts <unix_seconds>` (optional): override timestamps for deterministic testing
 
 Required JSON fields (v1):
 
@@ -308,6 +418,7 @@ Required JSON fields (v1):
 - `new_words` (int)
 - `xp_gained` (int)
 - `xp_total` (int)
+- `level_xp_anchor` (int)
 - `level_before` (int, 1..5)
 - `level_after` (int, 1..5)
 - `leveled_up` (bool)
@@ -320,12 +431,13 @@ Example (not normative):
 ```json
 {
   "profile_id": "default",
-  "db_path": "/Users/martini/.codex/sqlite/vibe-english-learning.sqlite",
+  "db_path": "/Users/<username>/.codex/sqlite/vibe-english-learning.sqlite",
   "english_words": 42,
   "unique_english_words": 29,
   "new_words": 6,
   "xp_gained": 54,
   "xp_total": 1088,
+  "level_xp_anchor": 1000,
   "level_before": 1,
   "level_after": 2,
   "leveled_up": true,
@@ -341,12 +453,28 @@ The script SHOULD be called with an explicit `--policy keep_xp|reset_xp`. If the
 `level_change_policy=ask` and the user did not specify, the agent asks the user and then calls the script with the
 chosen policy.
 
+The script MUST apply the level/XP semantics described in "Level-up Behavior" (including updating
+`level_xp_anchor` appropriately for `keep_xp` vs `reset_xp`).
+
+**`scripts/set_config.py` contract (v1):**
+
+- Optional flags:
+  - `--progress-mode off|levelup|always`
+  - `--level-change-policy ask|keep_xp|reset_xp`
+- Behavior:
+  - Update only fields provided (no-op if none provided).
+  - Must update `updated_at` on any change.
+- Output JSON MUST include:
+  - `updated` (bool)
+  - `profile` object with `profile_id`, `level`, `xp_total`, `level_xp_anchor`, `progress_mode`, `level_change_policy`
+
 **`scripts/status.py` contract (v1):**
 
 - Output JSON MUST include:
   - `profile_id` (string)
   - `level` (int)
   - `xp_total` (int)
+  - `level_xp_anchor` (int)
   - `next_level` (int|null)
   - `next_level_xp` (int|null)
   - `xp_to_next_level` (int|null)
