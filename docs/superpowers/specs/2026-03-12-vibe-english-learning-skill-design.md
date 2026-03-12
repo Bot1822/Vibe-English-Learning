@@ -112,7 +112,10 @@ User can say "把等级设为 L3" (or "level 3"). This is used for temporary dif
 
 Use a local SQLite file under the user's Codex directory:
 
-- `/Users/martini/.codex/sqlite/vibe-english-learning.sqlite`
+- `$HOME/.codex/sqlite/vibe-english-learning.sqlite` (recommended)
+  - Example on macOS: `/Users/<username>/.codex/sqlite/vibe-english-learning.sqlite`
+
+The implementation MUST create the parent directory (`$HOME/.codex/sqlite/`) if missing.
 
 Do NOT store the DB in the git repo.
 
@@ -160,10 +163,20 @@ XP is earned based on the assistant response text only.
 
 Before counting:
 
-- Remove fenced code blocks
-- Remove inline code
-- Remove URLs
+- Remove fenced code blocks (support both ``` and ~~~ fences)
+- Remove inline code (single backticks)
+- Remove URLs (see "URL Removal" below)
 - (Optional) Remove the progress line if present (e.g., line starting with "进度：")
+
+Important: To keep counting reliable, the assistant MUST wrap commands, paths, logs, and machine output as code
+(`...` or ```...```), so they are excluded by the "remove code" rules above.
+
+### URL Removal (v1)
+
+Before extracting English words, remove URLs using these exact regex replacements (replace with empty string):
+
+- `https?://[^\\s)]+`
+- `www\\.[^\\s)]+`
 
 ### English Word Extraction (v1)
 
@@ -178,11 +191,14 @@ Normalize by lowercasing for storage/comparison.
 To compute `new_words`:
 
 - Count distinct extracted words that are not already present in `known_words` for this profile.
-- Exclude common English stopwords from new-word bonus (e.g., "the", "a", "to", "of", "and", etc.).
-- Exclude short tokens (e.g., length < 3) from new-word bonus.
-- Exclude acronyms/abbreviations from new-word bonus (heuristic: original token is all-uppercase and short, such as "API", "SQL").
+- Exclude common English stopwords from new-word bonus (exact list in v1 below).
+- Exclude short tokens from new-word bonus (v1: token length < 3).
+- Exclude acronyms/abbreviations from new-word bonus (v1: original token matches `^[A-Z]{2,6}$`, e.g. "API", "SQL", "HTTP").
 
 Note: These exclusions apply to the **new-word bonus**, not necessarily to `english_words` total.
+
+**Stopwords list (v1, exact):**
+`a, an, the, and, or, but, so, if, then, than, that, this, these, those, to, of, in, on, at, for, from, by, with, without, as, is, are, was, were, be, been, being, do, does, did, doing, have, has, had, having, will, would, can, could, should, may, might, must, not, no, yes, i, you, he, she, it, we, they, me, him, her, us, them, my, your, his, our, their`
 
 ### XP Formula (v1, tunable constants)
 
@@ -242,6 +258,101 @@ vibe-english-learning/
 - `scripts/status.py`: print current level/xp/progress to next level
 - `scripts/set_level.py`: set level with `keep_xp/reset_xp/ask` behavior
 
+### Script Integration Contract (Agent <-> Scripts)
+
+All scripts are local, deterministic, and non-interactive (no prompting in the terminal). The *agent* handles user
+conversation; scripts accept explicit CLI arguments and exit.
+
+**Common flags (all scripts):**
+
+- `--db <path>` (optional): DB path override. Default: `$HOME/.codex/sqlite/vibe-english-learning.sqlite`
+- `--profile <profile_id>` (optional): Default: `default`
+
+**Exit codes (all scripts):**
+
+- `0`: success
+- non-zero: failure (print human-readable error to stderr; stdout should be empty or non-JSON on failure)
+
+**Output format (v1):**
+
+- Scripts that are used by the agent workflow (`init_profile.py`, `earn_xp.py`, `status.py`, `set_level.py`) MUST output
+  JSON on stdout on success.
+- The JSON output is the integration boundary; do not rely on parsing human text.
+
+**`scripts/init_profile.py` contract (v1):**
+
+- Required flags:
+  - `--level 1..5`
+- Optional flags:
+  - `--progress-mode off|levelup|always` (default: `levelup`)
+  - `--level-change-policy ask|keep_xp|reset_xp` (default: `ask`)
+- Behavior:
+  - Create DB + schema if missing.
+  - Create profile if missing; if profile already exists, do not modify it (idempotent).
+- Output JSON MUST include:
+  - `created` (bool)
+  - `profile` object with `profile_id`, `level`, `xp`, `progress_mode`, `level_change_policy`
+
+**`scripts/earn_xp.py` I/O contract (v1):**
+
+- Input: read the assistant response body from stdin (UTF-8). This is the text *before* any optional appended progress
+  line.
+- Output: print a single JSON object to stdout on success.
+
+Required JSON fields (v1):
+
+- `profile_id` (string)
+- `db_path` (string)
+- `english_words` (int)
+- `unique_english_words` (int)
+- `new_words` (int)
+- `xp_gained` (int)
+- `xp_total` (int)
+- `level_before` (int, 1..5)
+- `level_after` (int, 1..5)
+- `leveled_up` (bool)
+- `next_level` (int|null)
+- `next_level_xp` (int|null)
+- `xp_to_next_level` (int|null)
+
+Example (not normative):
+
+```json
+{
+  "profile_id": "default",
+  "db_path": "/Users/martini/.codex/sqlite/vibe-english-learning.sqlite",
+  "english_words": 42,
+  "unique_english_words": 29,
+  "new_words": 6,
+  "xp_gained": 54,
+  "xp_total": 1088,
+  "level_before": 1,
+  "level_after": 2,
+  "leveled_up": true,
+  "next_level": 3,
+  "next_level_xp": 3000,
+  "xp_to_next_level": 1912
+}
+```
+
+**`scripts/set_level.py` policy handling (v1):**
+
+The script SHOULD be called with an explicit `--policy keep_xp|reset_xp`. If the user's configured
+`level_change_policy=ask` and the user did not specify, the agent asks the user and then calls the script with the
+chosen policy.
+
+**`scripts/status.py` contract (v1):**
+
+- Output JSON MUST include:
+  - `profile_id` (string)
+  - `level` (int)
+  - `xp_total` (int)
+  - `next_level` (int|null)
+  - `next_level_xp` (int|null)
+  - `xp_to_next_level` (int|null)
+  - `progress_mode` (string)
+  - `level_change_policy` (string)
+
 ### Skill Workflow (Per Assistant Response)
 
 1. Check profile exists; if not, ask user for initial level and run `init_profile.py`.
@@ -264,4 +375,3 @@ vibe-english-learning/
   - Mixed output at L1/L3/L5
   - Ensure code blocks remain untouched
   - Ensure existing technical English terms are preserved
-
