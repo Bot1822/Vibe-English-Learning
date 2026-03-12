@@ -22,11 +22,18 @@ Output bilingual (Chinese + English) explanations while doing normal agent tasks
 
 ### First Use
 
-If no user profile exists in the local DB, ask the user to choose an initial level (L1-L5). Then create a default
-profile using the bundled script:
+If no user profile exists in the local DB, ask the user to choose an initial level (L1-L5).
+
+Optionally ask the user how they'd like to see progress:
+
+- `off`: never show progress lines
+- `levelup`: show only on level-up (default)
+- `always`: show every response
+
+Then create a default profile using the bundled script:
 
 ```bash
-python3 vibe-english-learning/scripts/init_profile.py --level <1..5>
+python3 vibe-english-learning/scripts/init_profile.py --level <1..5> --progress-mode <off|levelup|always>
 ```
 
 ### Each Assistant Response
