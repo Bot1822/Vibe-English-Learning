@@ -136,5 +136,78 @@ class TestEarnXp(unittest.TestCase):
             self.assertEqual(out["level_xp_anchor"], 1000)
 
 
+class TestStatusAndConfigScripts(unittest.TestCase):
+    def test_status_has_required_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = str(Path(td) / "progress.sqlite")
+            _run(["python3", str(INIT_PROFILE), "--db", db_path, "--level", "1", "--ts", "1"])
+
+            out = _run(["python3", str(STATUS), "--db", db_path])
+            self.assertEqual(out["profile_id"], "default")
+            self.assertEqual(out["level"], 1)
+            self.assertEqual(out["xp_total"], 0)
+            self.assertEqual(out["level_xp_anchor"], 0)
+            self.assertIn("next_level", out)
+            self.assertIn("next_level_xp", out)
+            self.assertIn("xp_to_next_level", out)
+            self.assertEqual(out["progress_mode"], "levelup")
+            self.assertEqual(out["level_change_policy"], "ask")
+
+    def test_set_config_updates_only_provided_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = str(Path(td) / "progress.sqlite")
+            _run(["python3", str(INIT_PROFILE), "--db", db_path, "--level", "1", "--ts", "1"])
+
+            out1 = _run(["python3", str(SET_CONFIG), "--db", db_path, "--progress-mode", "always", "--ts", "2"])
+            self.assertTrue(out1["updated"])
+            self.assertEqual(out1["profile"]["progress_mode"], "always")
+            self.assertEqual(out1["profile"]["level_change_policy"], "ask")
+
+            out2 = _run(
+                ["python3", str(SET_CONFIG), "--db", db_path, "--level-change-policy", "keep_xp", "--ts", "3"]
+            )
+            self.assertTrue(out2["updated"])
+            self.assertEqual(out2["profile"]["progress_mode"], "always")
+            self.assertEqual(out2["profile"]["level_change_policy"], "keep_xp")
+
+            out3 = _run(["python3", str(SET_CONFIG), "--db", db_path, "--ts", "4"])
+            self.assertFalse(out3["updated"])
+
+
+class TestSetLevel(unittest.TestCase):
+    def test_keep_xp_sets_anchor_to_xp_total(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = str(Path(td) / "progress.sqlite")
+            _run(["python3", str(INIT_PROFILE), "--db", db_path, "--level", "1", "--ts", "1"])
+
+            # Earn some XP so xp_total is non-zero.
+            _run(["python3", str(EARN_XP), "--db", db_path, "--ts", "2"], stdin="hello world")
+            status1 = _run(["python3", str(STATUS), "--db", db_path])
+            self.assertGreater(status1["xp_total"], 0)
+
+            out = _run(
+                ["python3", str(SET_LEVEL), "--db", db_path, "--level", "2", "--policy", "keep_xp", "--ts", "3"]
+            )
+            self.assertTrue(out["updated"])
+            p = out["profile"]
+            self.assertEqual(p["level"], 2)
+            self.assertEqual(p["xp_total"], status1["xp_total"])
+            self.assertEqual(p["level_xp_anchor"], p["xp_total"])
+
+    def test_reset_xp_resets_xp_and_anchor(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = str(Path(td) / "progress.sqlite")
+            _run(["python3", str(INIT_PROFILE), "--db", db_path, "--level", "1", "--ts", "1"])
+
+            out = _run(
+                ["python3", str(SET_LEVEL), "--db", db_path, "--level", "3", "--policy", "reset_xp", "--ts", "2"]
+            )
+            self.assertTrue(out["updated"])
+            p = out["profile"]
+            self.assertEqual(p["level"], 3)
+            self.assertEqual(p["xp_total"], 3000)
+            self.assertEqual(p["level_xp_anchor"], 3000)
+
+
 if __name__ == "__main__":
     unittest.main()
