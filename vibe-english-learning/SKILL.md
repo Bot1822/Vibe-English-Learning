@@ -33,7 +33,9 @@ Optionally ask the user how they'd like to see progress:
 Then create a default profile using the bundled script:
 
 ```bash
-python3 vibe-english-learning/scripts/init_profile.py --level <1..5> --progress-mode <off|levelup|always>
+python3 "$HOME/.codex/skills/vibe-english-learning/scripts/init_profile.py" \
+  --level <1..5> \
+  --progress-mode <off|levelup|always>
 ```
 
 ### Each Assistant Response
@@ -42,7 +44,7 @@ python3 vibe-english-learning/scripts/init_profile.py --level <1..5> --progress-
 2. Pipe the drafted body to `earn_xp.py` to update XP/level and get a JSON summary:
 
 ```bash
-echo "<response body>" | python3 vibe-english-learning/scripts/earn_xp.py
+echo "<response body>" | python3 "$HOME/.codex/skills/vibe-english-learning/scripts/earn_xp.py"
 ```
 
 3. Append a single progress line depending on `progress_mode`:
@@ -54,11 +56,11 @@ echo "<response body>" | python3 vibe-english-learning/scripts/earn_xp.py
 ## User Commands (Best-effort)
 
 - Show status: "status" / "进度" / "显示学习状态"
-  - Run: `python3 vibe-english-learning/scripts/status.py`
+  - Run: `python3 "$HOME/.codex/skills/vibe-english-learning/scripts/status.py"`
 - Set level: "把等级设为 L3" / "level 3" / "set level 3"
   - If `level_change_policy=ask`, ask whether to `keep_xp` or `reset_xp`, then run `set_level.py`.
 - Set progress mode: "进度显示 off|levelup|always" / "progress off|levelup|always"
-  - Run: `python3 vibe-english-learning/scripts/set_config.py --progress-mode <mode>`
+  - Run: `python3 "$HOME/.codex/skills/vibe-english-learning/scripts/set_config.py" --progress-mode <mode>`
 
 ## References
 
