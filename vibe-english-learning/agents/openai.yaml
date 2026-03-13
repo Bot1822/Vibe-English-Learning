@@ -1,4 +1,0 @@
-interface:
-  display_name: "Vibe English Learning"
-  short_description: "Learn English via bilingual responses (no XP tracking)."
-  default_prompt: "Output mixed Chinese+English based on user level (L1-L5). Be unobtrusive: show a one-time 'enabled' banner at conversation start and do not narrate workflow or tool usage. XP/auto-leveling is disabled."

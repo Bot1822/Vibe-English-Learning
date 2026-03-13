@@ -8,11 +8,11 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-INIT_PROFILE = REPO_ROOT / "vibe-english-learning" / "scripts" / "init_profile.py"
-EARN_XP = REPO_ROOT / "vibe-english-learning" / "scripts" / "earn_xp.py"
-STATUS = REPO_ROOT / "vibe-english-learning" / "scripts" / "status.py"
-SET_LEVEL = REPO_ROOT / "vibe-english-learning" / "scripts" / "set_level.py"
-SET_CONFIG = REPO_ROOT / "vibe-english-learning" / "scripts" / "set_config.py"
+INIT_PROFILE = REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "init_profile.py"
+EARN_XP = REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "earn_xp.py"
+STATUS = REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "status.py"
+SET_LEVEL = REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "set_level.py"
+SET_CONFIG = REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "set_config.py"
 
 
 def _run(cmd: list[str], *, stdin: str | None = None) -> dict:
