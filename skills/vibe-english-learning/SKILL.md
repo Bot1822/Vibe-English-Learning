@@ -65,10 +65,11 @@ At the first assistant reply after this mode is enabled (the same turn you would
 1. Read persisted level:
    - Prefer: `python3 "$HOME/.codex/state-system/vibe-english-learning/scripts/get_level.py"`
    - Fallback (this repo): `python3 "state-system/vibe-english-learning/scripts/get_level.py"`
-2. If not initialized, initialize to default `L2` (A2) and persist it:
-   - Prefer: `python3 "$HOME/.codex/state-system/vibe-english-learning/scripts/upsert_profile.py" --level 2`
-   - Fallback (this repo): `python3 "state-system/vibe-english-learning/scripts/upsert_profile.py" --level 2`
-   - Then (only this once) add a short line for the user: "未设置等级，已为你设为 L2（可回复 L1-L5 调整）" and continue the normal answer.
+2. If not initialized:
+   - If the user already specified a level in the same message (e.g. `L3`), persist it immediately with `upsert_profile.py --level 3` and continue the normal answer.
+   - Otherwise, ask the user to pick an initial level `L1`..`L5` and wait for their reply (do NOT answer the original task yet).
+     - Keep it short, e.g.: "你希望从哪个等级开始？回复 `L1`-`L5`（例如：`L2`）"
+     - After the user replies with `L1`..`L5`, persist via `upsert_profile.py --level <n>` and then continue with normal answers in that level.
 
 After the level is determined in this conversation, do NOT re-read it from disk unless the user explicitly asks to check status.
 
