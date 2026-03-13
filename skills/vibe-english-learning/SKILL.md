@@ -48,9 +48,11 @@ Do not repeat it in later turns.
 If the user asks to reset/clear their learning state (e.g. "重置学习状态/清空学习记录/重新开始"), do the following:
 
 1. Run reset (silently):
-   - Prefer: `python3 "$HOME/.codex/state-system/vibe-english-learning/scripts/reset_learning_state.py"`
-   - Fallback (this repo): `python3 "state-system/vibe-english-learning/scripts/reset_learning_state.py"`
+   - Prefer: `python3 "$HOME/.codex/skills/vibe-english-learning/scripts/reset_learning_state.py"`
+   - Fallback (this repo): `python3 "skills/vibe-english-learning/scripts/reset_learning_state.py"`
 2. Ask the user to choose a new level to start from (`L1`..`L5`), and persist it with `upsert_profile.py --level <n>`.
+   - Prefer: `python3 "$HOME/.codex/skills/vibe-english-learning/scripts/upsert_profile.py" --level <n>`
+   - Fallback (this repo): `python3 "skills/vibe-english-learning/scripts/upsert_profile.py" --level <n>`
 
 Keep the confirmation short. Do not narrate tool/script usage.
 
@@ -63,13 +65,16 @@ The user's level is **user-level**, persisted across sessions, and should be rea
 At the first assistant reply after this mode is enabled (the same turn you would show the one-time banner):
 
 1. Read persisted level:
-   - Prefer: `python3 "$HOME/.codex/state-system/vibe-english-learning/scripts/get_level.py"`
-   - Fallback (this repo): `python3 "state-system/vibe-english-learning/scripts/get_level.py"`
+   - Prefer: `python3 "$HOME/.codex/skills/vibe-english-learning/scripts/get_level.py"`
+   - Fallback (this repo): `python3 "skills/vibe-english-learning/scripts/get_level.py"`
 2. If not initialized:
-   - If the user already specified a level in the same message (e.g. `L3`), persist it immediately with `upsert_profile.py --level 3` and continue the normal answer.
+   - If the user already specified a level in the same message (e.g. `L3`), persist it immediately:
+     - Prefer: `python3 "$HOME/.codex/skills/vibe-english-learning/scripts/upsert_profile.py" --level 3`
+     - Fallback (this repo): `python3 "skills/vibe-english-learning/scripts/upsert_profile.py" --level 3`
+     - Then continue the normal answer.
    - Otherwise, ask the user to pick an initial level `L1`..`L5` and wait for their reply (do NOT answer the original task yet).
      - Keep it short, e.g.: "你希望从哪个等级开始？回复 `L1`-`L5`（例如：`L2`）"
-     - After the user replies with `L1`..`L5`, persist via `upsert_profile.py --level <n>` and then continue with normal answers in that level.
+     - After the user replies with `L1`..`L5`, persist it with `upsert_profile.py --level <n>` (same path preference as above) and then continue with normal answers in that level.
 
 After the level is determined in this conversation, do NOT re-read it from disk unless the user explicitly asks to check status.
 
@@ -90,16 +95,16 @@ Read when needed: `references/levels.md`
 
 ## Learning Status Queries
 
-If the user asks for their current learning status/progress (e.g. "进度/状态/统计/当前等级/我现在是什么水平"), query the state system and summarize results in a user-friendly way:
+If the user asks for their current learning status/progress (e.g. "进度/状态/统计/当前等级/我现在是什么水平"), query the local learning state and summarize results in a user-friendly way:
 
-- Prefer: `python3 "$HOME/.codex/state-system/vibe-english-learning/scripts/get_learning_status.py"`
-- Fallback (this repo): `python3 "state-system/vibe-english-learning/scripts/get_learning_status.py"`
+- Prefer: `python3 "$HOME/.codex/skills/vibe-english-learning/scripts/get_learning_status.py"`
+- Fallback (this repo): `python3 "skills/vibe-english-learning/scripts/get_learning_status.py"`
 
 Do NOT expose internal field names; present it as "等级/累计进度点数/已记录单词量/距离下一级" (wording can vary). Do not add status footers unless the user asked.
 Do NOT mention that you ran a script; just answer with the results.
 Keep it factual and brief:
 
-- Do NOT propose recording/tracking progress inside this skill; this skill only affects response style and can only report what the state system already has.
+- Do NOT propose recording/tracking progress inside this skill; this skill only affects response style and can only report what the local learning state already has.
 - Do NOT ask follow-up questions about learning methods or suggest "mapping" activities into records unless the user explicitly asked for a plan.
 - Do NOT add coaching, interpretations, or "if you expected..." commentary. Just report the current numbers.
 - If there are no recorded items (events/words), include at most one extra line: "当前暂无学习记录" and stop.

@@ -8,13 +8,13 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-GET_LEVEL = REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "get_level.py"
-UPSERT_PROFILE = REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "upsert_profile.py"
+GET_LEVEL = REPO_ROOT / "skills" / "vibe-english-learning" / "scripts" / "get_level.py"
+UPSERT_PROFILE = REPO_ROOT / "skills" / "vibe-english-learning" / "scripts" / "upsert_profile.py"
 GET_LEARNING_STATUS = (
-    REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "get_learning_status.py"
+    REPO_ROOT / "skills" / "vibe-english-learning" / "scripts" / "get_learning_status.py"
 )
 RESET_LEARNING_STATE = (
-    REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "reset_learning_state.py"
+    REPO_ROOT / "skills" / "vibe-english-learning" / "scripts" / "reset_learning_state.py"
 )
 EARN_POINTS = REPO_ROOT / "state-system" / "vibe-english-learning" / "scripts" / "earn_xp.py"
 

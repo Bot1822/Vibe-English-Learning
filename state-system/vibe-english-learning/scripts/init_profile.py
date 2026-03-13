@@ -6,6 +6,10 @@ import json
 import time
 from pathlib import Path
 
+import bootstrap_core
+
+bootstrap_core.add_skill_core_to_sys_path()
+
 import db
 import leveling
 
@@ -82,4 +86,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
